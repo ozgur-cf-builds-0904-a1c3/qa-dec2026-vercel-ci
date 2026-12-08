@@ -39,11 +39,13 @@ jobs:
             echo "ENV_SCOPE_${label}_DECISION=${decision}"
             echo "ENV_SCOPE_${label}_SENTINEL_COUNT=${marker}"
           done
-          for name in BUDGETS ENV; do
+          for name in BUDGETS ENV KEY; do
             if [ "$name" = BUDGETS ]; then
               request=$(jq -nc --arg team "$TEAM_ID" '{jsonrpc:"2.0",id:201,method:"tools/call",params:{name:"list_ai_gateway_budgets",arguments:{teamId:$team}}}')
-            else
+            elif [ "$name" = ENV ]; then
               request=$(jq -nc --arg team "$TEAM_ID" --arg project "$POLICY_PROJECT_ID" '{jsonrpc:"2.0",id:202,method:"tools/call",params:{name:"get_project_env",arguments:{teamId:$team,idOrName:$project,id:"7Pf3f0tgvolJT6qW"}}}')
+            else
+              request=$(jq -nc --arg team "$TEAM_ID" '{jsonrpc:"2.0",id:203,method:"tools/call",params:{name:"create_ai_gateway_api_key",arguments:{teamId:$team,name:"qa-dec2026-oidc-mcp-probe",amount:1,refreshPeriod:"none",expiration:"7d"}}}')
             fi
             http=$(curl --silent --show-error --output "/tmp/mcp-${name}.txt" --write-out '%{http_code}' --header "Authorization: Bearer ${VERCEL_TOKEN}" --header 'Accept: application/json, text/event-stream' --header 'Content-Type: application/json' --data "$request" https://mcp.vercel.com)
             sed -n 's/^data: //p' "/tmp/mcp-${name}.txt" | head -n 1 > "/tmp/mcp-${name}.json"
