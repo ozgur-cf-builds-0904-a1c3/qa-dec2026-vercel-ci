@@ -30,3 +30,12 @@ jobs:
             echo "PROJECT_SCOPE_${label}_HTTP=${code}"
             echo "PROJECT_SCOPE_${label}_DECISION=${decision}"
           done
+          for label in POLICY OTHER; do
+            if [ "$label" = POLICY ]; then project="$POLICY_PROJECT_ID"; else project="$OTHER_PROJECT_ID"; fi
+            code=$(curl --silent --show-error --output "/tmp/${label}-env.json" --write-out '%{http_code}' --header "Authorization: Bearer ${VERCEL_TOKEN}" "https://api.vercel.com/v9/projects/${project}/env?teamId=${TEAM_ID}")
+            decision=$(jq -r '.error.code // "ok"' "/tmp/${label}-env.json")
+            marker=$(jq -r '[.envs[]? | select(.key == "QA_DEC2026_OIDC_SENTINEL")] | length' "/tmp/${label}-env.json")
+            echo "ENV_SCOPE_${label}_HTTP=${code}"
+            echo "ENV_SCOPE_${label}_DECISION=${decision}"
+            echo "ENV_SCOPE_${label}_SENTINEL_COUNT=${marker}"
+          done
