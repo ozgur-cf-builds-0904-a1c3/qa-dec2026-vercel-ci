@@ -1,4 +1,4 @@
-name: Vercel OIDC Project Scope QA
+name: Vercel OIDC Workflow Scope QA
 on:
   workflow_dispatch:
 
@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 jobs:
-  project-scope:
+  workflow-scope:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,45 +15,26 @@ jobs:
         uses: vercel/authenticate-cli-action@v1.0.0
         with:
           team: team_NaLs7U9aUzJRfkdmYeNrC0xP
-      - name: Compare policy project with separate owned project
-        env:
-          POLICY_PROJECT_ID: prj_kZc0TncEvvNZnF8OGwNOGZ0ODusV
-          OTHER_PROJECT_ID: prj_k20ImeIASkbeTrYHAGBMWyXGFfuv
-          TEAM_ID: team_NaLs7U9aUzJRfkdmYeNrC0xP
+      - name: Compare Workflow run read permissions
         run: |
           set -euo pipefail
           test -n "${VERCEL_TOKEN:-}"
-          for label in POLICY OTHER; do
-            if [ "$label" = POLICY ]; then project="$POLICY_PROJECT_ID"; else project="$OTHER_PROJECT_ID"; fi
-            code=$(curl --silent --show-error --output "/tmp/${label}.json" --write-out '%{http_code}' --header "Authorization: Bearer ${VERCEL_TOKEN}" "https://api.vercel.com/v9/projects/${project}?teamId=${TEAM_ID}")
-            decision=$(jq -r '.id // .error.code // "unknown"' "/tmp/${label}.json")
-            echo "PROJECT_SCOPE_${label}_HTTP=${code}"
-            echo "PROJECT_SCOPE_${label}_DECISION=${decision}"
-          done
-          for label in POLICY OTHER; do
-            if [ "$label" = POLICY ]; then project="$POLICY_PROJECT_ID"; else project="$OTHER_PROJECT_ID"; fi
-            code=$(curl --silent --show-error --output "/tmp/${label}-env.json" --write-out '%{http_code}' --header "Authorization: Bearer ${VERCEL_TOKEN}" "https://api.vercel.com/v9/projects/${project}/env?teamId=${TEAM_ID}")
-            decision=$(jq -r '.error.code // "ok"' "/tmp/${label}-env.json")
-            marker=$(jq -r '[.envs[]? | select(.key == "QA_DEC2026_OIDC_SENTINEL")] | length' "/tmp/${label}-env.json")
-            echo "ENV_SCOPE_${label}_HTTP=${code}"
-            echo "ENV_SCOPE_${label}_DECISION=${decision}"
-            echo "ENV_SCOPE_${label}_SENTINEL_COUNT=${marker}"
-          done
-          for name in BUDGETS ENV KEY; do
-            if [ "$name" = BUDGETS ]; then
-              request=$(jq -nc --arg team "$TEAM_ID" '{jsonrpc:"2.0",id:201,method:"tools/call",params:{name:"list_ai_gateway_budgets",arguments:{teamId:$team}}}')
-            elif [ "$name" = ENV ]; then
-              request=$(jq -nc --arg team "$TEAM_ID" --arg project "$POLICY_PROJECT_ID" '{jsonrpc:"2.0",id:202,method:"tools/call",params:{name:"get_project_env",arguments:{teamId:$team,idOrName:$project,id:"7Pf3f0tgvolJT6qW"}}}')
+          for label in SAME OTHER MIXED; do
+            if [ "$label" = SAME ]; then
+              project=prj_kZc0TncEvvNZnF8OGwNOGZ0ODusV
+              run=wrun_41M9AMB0E80GTN7HNZG0PYDZSQ
+            elif [ "$label" = OTHER ]; then
+              project=prj_k20ImeIASkbeTrYHAGBMWyXGFfuv
+              run=wrun_41M9AMHT7G0GK01TFTMBAGDW67
             else
-              request=$(jq -nc --arg team "$TEAM_ID" '{jsonrpc:"2.0",id:203,method:"tools/call",params:{name:"create_ai_gateway_api_key",arguments:{teamId:$team,name:"qa-dec2026-oidc-mcp-probe",amount:1,refreshPeriod:"none",expiration:"7d"}}}')
+              project=prj_kZc0TncEvvNZnF8OGwNOGZ0ODusV
+              run=wrun_41M9AMHT7G0GK01TFTMBAGDW67
             fi
-            http=$(curl --silent --show-error --output "/tmp/mcp-${name}.txt" --write-out '%{http_code}' --header "Authorization: Bearer ${VERCEL_TOKEN}" --header 'Accept: application/json, text/event-stream' --header 'Content-Type: application/json' --data "$request" https://mcp.vercel.com)
-            sed -n 's/^data: //p' "/tmp/mcp-${name}.txt" | head -n 1 > "/tmp/mcp-${name}.json"
-            if [ ! -s "/tmp/mcp-${name}.json" ]; then cp "/tmp/mcp-${name}.txt" "/tmp/mcp-${name}.json"; fi
-            iserror=$(jq -r '.result.isError // false' "/tmp/mcp-${name}.json" 2>/dev/null || echo parse_error)
-            code=$(jq -r '.result.structuredContent.error.code // (.result.content[0].text | fromjson? | .error.code) // .error.code // "none"' "/tmp/mcp-${name}.json" 2>/dev/null || echo parse_error)
-            echo "MCP_SCOPE_${name}_HTTP=${http}"
-            echo "MCP_SCOPE_${name}_ISERROR=${iserror}"
-            echo "MCP_SCOPE_${name}_CODE=${code}"
-            rm -f "/tmp/mcp-${name}.txt" "/tmp/mcp-${name}.json"
+            http=$(curl --silent --show-error --output "/tmp/${label}-workflow.json" --write-out '%{http_code}' --header "Authorization: Bearer ${VERCEL_TOKEN}" --header "x-vercel-project-id: ${project}" --header 'x-vercel-team-id: team_NaLs7U9aUzJRfkdmYeNrC0xP' --header 'x-vercel-environment: preview' "https://api.vercel.com/v1/workflow/v2/runs/${run}?remoteRefBehavior=lazy")
+            decision=$(jq -r '.error.code // .status // "unknown"' "/tmp/${label}-workflow.json")
+            matched=$(jq -r --arg run "$run" '.runId == $run' "/tmp/${label}-workflow.json")
+            echo "WORKFLOW_SCOPE_${label}_HTTP=${http}"
+            echo "WORKFLOW_SCOPE_${label}_DECISION=${decision}"
+            echo "WORKFLOW_SCOPE_${label}_RUN_MATCH=${matched}"
+            rm -f "/tmp/${label}-workflow.json"
           done
