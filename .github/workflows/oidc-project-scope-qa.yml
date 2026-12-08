@@ -1,0 +1,32 @@
+name: Vercel OIDC Project Scope QA
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  project-scope:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exchange GitHub OIDC for Vercel CLI token
+        uses: vercel/authenticate-cli-action@v1.0.0
+        with:
+          team: team_NaLs7U9aUzJRfkdmYeNrC0xP
+      - name: Compare policy project with separate owned project
+        env:
+          POLICY_PROJECT_ID: prj_kZc0TncEvvNZnF8OGwNOGZ0ODusV
+          OTHER_PROJECT_ID: prj_k20ImeIASkbeTrYHAGBMWyXGFfuv
+          TEAM_ID: team_NaLs7U9aUzJRfkdmYeNrC0xP
+        run: |
+          set -euo pipefail
+          test -n "${VERCEL_TOKEN:-}"
+          for label in POLICY OTHER; do
+            if [ "$label" = POLICY ]; then project="$POLICY_PROJECT_ID"; else project="$OTHER_PROJECT_ID"; fi
+            code=$(curl --silent --show-error --output "/tmp/${label}.json" --write-out '%{http_code}' --header "Authorization: Bearer ${VERCEL_TOKEN}" "https://api.vercel.com/v9/projects/${project}?teamId=${TEAM_ID}")
+            decision=$(jq -r '.id // .error.code // "unknown"' "/tmp/${label}.json")
+            echo "PROJECT_SCOPE_${label}_HTTP=${code}"
+            echo "PROJECT_SCOPE_${label}_DECISION=${decision}"
+          done
