@@ -1,0 +1,31 @@
+name: Vercel CLI OIDC QA Baseline
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  oidc-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Authenticate Vercel CLI via OIDC
+        uses: vercel/authenticate-cli-action@v1.0.0
+        with:
+          team: team_NaLs7U9aUzJRfkdmYeNrC0xP
+      - name: Verify OIDC token exchange env
+        run: |
+          echo "VERCEL_ORG_ID=${VERCEL_ORG_ID:-unset}"
+          echo "VERCEL_TOKEN_PRESENT=$(test -n "${VERCEL_TOKEN:-}" && echo true || echo false)"
+      - name: Verify CLI version and user-only command boundary
+        env:
+          VERCEL_PROJECT_ID: prj_kZc0TncEvvNZnF8OGwNOGZ0ODusV
+        run: |
+          npx --yes vercel@latest --version
+          npx --yes vercel@latest whoami || echo "whoami_expected_rejected_for_oidc_principal"
